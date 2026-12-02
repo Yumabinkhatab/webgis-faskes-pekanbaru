@@ -1,6 +1,7 @@
 # Project Context & Handoff — WebGIS Aksesibilitas Fasilitas Kesehatan (Pekanbaru)
 
 > Gunakan dokumen ini sebagai pegangan konteks proyek ketika melanjutkan pengembangan laporan atau presentasi (BAB 1–4 & PPT).
+> **Repository GitHub:** `https://github.com/Yumabinkhatab/webgis-faskes-pekanbaru.git`
 
 ---
 
@@ -16,7 +17,7 @@
      - **a. Data Point:** `facilities` (30 fasilitas kesehatan)
      - **b. Data Polyline:** `routes` (5 koridor jalur jalan `J1–J5`)
      - **c. Data Polygon:** `zones` (5 zona koridor survei `Z1–Z5`)
-     - **d. Data Hasil Analisis:** `analysis_results` (10 fitur output analisis spasial untuk pengambilan keputusan)
+     - **d. Data Hasil Analisis:** `analysis_results` (10 fitur output analisis spasial + layer interaktif input user untuk pengambilan keputusan)
      - *(Opsional)* Layer **Heatmap** kepadatan faskes (`ol/layer/Heatmap`).
   6. **Database:** **MongoDB Atlas** dengan indeks spasial `2dsphere` di seluruh collection, diakses melalui Backend REST API (kredensial `.env` hanya di backend).
   7. **Laporan Akhir:** Laporan lengkap hingga **BAB 4 (Hasil Implementasi dan Pembahasan)** + **Slide PPT**.
@@ -53,6 +54,10 @@
   - `GET /api/facilities` (filter `zoneCode`, `facilitySubType`, `facilityType`, `isHospital`, `q`)
   - `GET /api/analysis/layer` (filter `analysisType`, `zoneCode` langsung dari `analysis_results`)
   - `GET /api/analysis/scoring` (evaluasi skor live + ringkasan Layer 4)
+  - `GET /api/analysis/custom-buffer` (`?radiusKm=0.3..6.0` — buffer *dissolved* RS secara *real-time* via `@turf/turf` + persentase cakupan `Z1–Z5`)
+  - `POST /api/analysis/point-check` (`{ lon, lat, mode: 'nearest' | 'simulate_rs' }`):
+    - Mode `nearest`: live `$geoIntersects` + `$geoNear` mencari zona, RS terdekat, dan 3 faskes terdekat beserta jarak km.
+    - Mode `simulate_rs`: simulasi penempatan RS baru berbasis **Multi-Ring Buffer (`0.6 / 1.5 / 3.0 km`) + Overlay Intersect + Weighted Buffer Coverage + Skor Kelayakan Lokasi (`0–100`)** terhadap seluruh 5 zona.
 - `server/index.js` — menjalankan Express API + menyajikan hasil build frontend (`web/dist`) pada port `3000`.
 
 ### Step 3: Frontend WebGIS (`web/` — `Vite + OpenLayers`) — **DONE**
@@ -63,12 +68,19 @@
   - Kanvas peta OpenLayers full-screen dengan antarmuka **Apple iOS Liquid Glass** (kapsul atas untuk navigasi & basemap switcher `Jalan / Satelit / Minimal`, dock bawah `Layer | Filter | Analisis | Ringkasan`, side sheet mengambang, kartu legenda, dan popup detail).
   - Basemap **Minimal** menggunakan **Esri World Light Gray Canvas** (`World_Light_Gray_Base` + `World_Light_Gray_Reference`, tanpa API key).
   - **5 warna polyline berbeda** (`J1` Biru, `J2` Oranye, `J3` Magenta, `J4` Hijau, `J5` Ungu putus-putus) dan warna zona terang (`Sangat mudah`, `Mudah`, `Sedang`, `Sulit`).
-  - Label antarmuka ramah orang awam (`Fasilitas Kesehatan`, `Jalur Penghubung Wilayah`, `Zona Akses`, `Hasil Analisis Jangkauan`) disertai tooltip halus untuk penandaan teknis `a–d`.
+  - **Kontrol Reset & Bersihkan:**
+    - Tab `Layer`: tombol **Kembalikan Semua Layer** dan **Bersihkan Layer** (menghapus sementara seluruh layer agar peta menampilkan basemap saja).
+    - Tab `Filter`: tombol **Kembalikan Semua Filter** dan **Bersihkan Filter** (filter wilayah `Z1–Z5` kini juga menyaring layer `routes` secara konsisten).
+  - **Analisis Interaktif (Input User) di Tab `Analisis`:**
+    - **Slider Radius Buffer RS Custom (`0,5 – 5,0 km`)** + tombol **Terapkan** & **Reset**.
+    - **Mode Klik Peta — Cek RS Terdekat:** klik lokasi bebas → gambar pin + garis ke RS terdekat + 3 faskes terdekat.
+    - **Mode Klik Peta — Simulasi RS Baru:** klik lokasi kandidat → gambar **3 cincin Multi-Ring Buffer (`0,6 / 1,5 / 3,0 km`)** + ikon RS simulasi + kartu kelayakan lokasi (`0–100`), rincian `%` irisan per cincin, dan dampak skor `Before → After` untuk semua zona teriris.
 
 ---
 
 ## 3. Exact Scoring Formula & Live Baseline
 
+### A. Penilaian Aksesibilitas Zona (`4–16`)
 Setiap zona dievaluasi pada **4 kriteria** (skor `1–4` per kriteria, total `4–16`):
 
 | Criterion | Score `4` | Score `3` | Score `2` | Score `1` |
@@ -87,10 +99,22 @@ Setiap zona dievaluasi pada **4 kriteria** (skor `1–4` per kriteria, total `4�
   - `Z5 Barat (Tampan)`: Total **11** (`Mudah`) — 3 faskes (2), 2 RS (3), 0.49 km (4), `J4` 5.02 km (2)
   - `Z1 Rumbai`: Total **7** (`Sulit`) — 10 faskes (4), **0 RS** (1), 5.71 km (1), `J1` 8.56 km (1)
 
+### B. Penilaian Simulasi RS Baru Berbasis Multi-Ring Buffer (`0–100`)
+- **3 Cincin Eksklusif (`turf.buffer` + `turf.intersect`):**
+  - **Ring 1 (`0 – 0,6 km`):** Bobot **`3`**
+  - **Ring 2 (`0,6 – 1,5 km`):** Bobot **`2`**
+  - **Ring 3 (`1,5 – 3,0 km`):** Bobot **`1`**
+- **Indeks Cakupan Berbobot per Zona:** `(3 × L_ring1 + 2 × L_ring2 + 1 × L_ring3) / (3 × L_zona) × 100%`.
+- **Kapasitas Zona Terdampak:** Suatu zona dianggap mendapatkan layanan kapasitas RS baru jika titik berada di dalam poligon zona **atau** minimal `50%` wilayah zona tercakup radius `3,0 km`.
+- **Skor Kelayakan Lokasi (`0–100`):**
+  - `40%` cakupan berbobot maksimum antar zona teriris + `40%` cakupan berbobot pada zona defisit RS (`Z1 Rumbai`) + `20%` total kenaikan skor zona (`scoreDelta × 5`, maks `20`).
+  - **Kelas Kelayakan:** `≥ 70` (**Sangat Layak**), `45–69` (**Layak**), `15–44` (**Kurang Efektif**), `< 15` (**Tidak Efektif**).
+  - *Contoh hasil live:* Pusat `Z1` = **75/100 (`Sangat Layak`, `7 → 11`)**, Dekat tepi `Z1` = **38/100 (`Kurang Efektif`, `7 → 9`)**, Antara `Z2–Z3` = **29/100 (`Kurang Efektif`, 0% gap)**, Luar kota timur = **0/100 (`Tidak Efektif`)**.
+
 > **Catatan Metodologis untuk Laporan (BAB 1 / 3 / 4):**
 > Poligon `Z1–Z5` adalah **zona koridor survei** (`~1.92–3.23 km²`), bukan batas administratif kecamatan penuh. Pada `Z1 Rumbai`, survei terfokus di koridor utama Jl. Umban Sari & sekitarnya sehingga tidak mencakup fasilitas rujukan di ruas lain kawasan Rumbai; hal ini perlu dijelaskan secara jujur sebagai batasan ruang lingkup survei pada laporan dan presentasi.
 
 ---
 
 ## 4. Next Step (Remaining)
-- **Step 4:** Menyusun Laporan Akhir (**BAB 1–4**) dan **PPT Presentasi** untuk tanggal **9 & 16 Desember 2026**.
+- **Step 4:** Push pembaruan ke GitHub (`https://github.com/Yumabinkhatab/webgis-faskes-pekanbaru.git`), lalu menyusun Laporan Akhir (**BAB 1–4**) dan **PPT Presentasi** untuk tanggal **9 & 16 Desember 2026**.

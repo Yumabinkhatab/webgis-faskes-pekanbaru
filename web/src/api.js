@@ -54,3 +54,14 @@ export function fetchAnalysisLayer(filters = {}, signal) {
 export function fetchScoring() {
   return requestJson('/api/analysis/scoring');
 }
+
+export function fetchCustomBuffer(radiusKm) {
+  return requestJson(`/api/analysis/custom-buffer${buildQuery({ radiusKm })}`);
+}
+
+export function postPointCheck({ lon, lat, mode }) {
+  return requestJson('/api/analysis/point-check', {
+    method: 'POST',
+    body: JSON.stringify({ lon, lat, mode }),
+  });
+}

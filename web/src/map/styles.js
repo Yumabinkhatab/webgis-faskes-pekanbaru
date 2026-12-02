@@ -198,6 +198,18 @@ const recommendationStarSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="38
 </svg>`;
 const recommendationStarSrc = `data:image/svg+xml;utf8,${encodeURIComponent(recommendationStarSvg)}`;
 
+const probePinSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30">
+  <circle cx="15" cy="15" r="12" fill="#f59e0b" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="15" cy="15" r="4.5" fill="#ffffff"/>
+</svg>`;
+const probePinSrc = `data:image/svg+xml;utf8,${encodeURIComponent(probePinSvg)}`;
+
+const simHospitalSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <circle cx="18" cy="18" r="15.5" fill="#059669" stroke="#fef08a" stroke-width="3"/>
+  <path d="M15 9.5h6v5.5h5.5v6H21v5.5h-6V21H9.5v-6H15z" fill="#ffffff"/>
+</svg>`;
+const simHospitalSrc = `data:image/svg+xml;utf8,${encodeURIComponent(simHospitalSvg)}`;
+
 export function analysisStyleFunction(feature, resolution) {
   const analysisType = feature.get('analysisType');
 
@@ -283,6 +295,109 @@ export function analysisStyleFunction(feature, resolution) {
             })
           : undefined,
       zIndex: 10,
+    });
+  }
+
+  if (analysisType === 'custom_buffer') {
+    return new Style({
+      fill: new Fill({ color: 'rgba(139, 92, 246, 0.22)' }),
+      stroke: new Stroke({ color: '#7c3aed', width: 2.6, lineDash: [8, 5] }),
+      zIndex: 12,
+    });
+  }
+
+  if (analysisType === 'custom_sim_buffer') {
+    const r = Number(feature.get('radiusKm') || 3);
+    if (r <= 0.7) {
+      return new Style({
+        fill: new Fill({ color: 'rgba(16, 185, 129, 0.28)' }),
+        stroke: new Stroke({ color: '#059669', width: 2.4, lineDash: [6, 4] }),
+        zIndex: 13,
+      });
+    }
+    if (r <= 1.6) {
+      return new Style({
+        fill: new Fill({ color: 'rgba(56, 189, 248, 0.18)' }),
+        stroke: new Stroke({ color: '#0284c7', width: 2.2, lineDash: [7, 5] }),
+        zIndex: 12,
+      });
+    }
+    return new Style({
+      fill: new Fill({ color: 'rgba(251, 191, 36, 0.12)' }),
+      stroke: new Stroke({ color: '#d97706', width: 2.2, lineDash: [8, 5] }),
+      zIndex: 11,
+    });
+  }
+
+  if (analysisType === 'custom_nearest_link') {
+    const dist = feature.get('distanceKm');
+    return [
+      new Style({
+        stroke: new Stroke({ color: '#ffffff', width: 5.5 }),
+        zIndex: 14,
+      }),
+      new Style({
+        stroke: new Stroke({ color: '#f59e0b', width: 3, lineDash: [8, 5] }),
+        text: new Text({
+          text: `RS Terdekat: ${dist} km`,
+          placement: 'line',
+          font: '800 11px "JetBrains Mono", monospace',
+          fill: new Fill({ color: '#b45309' }),
+          stroke: new Stroke({ color: '#ffffff', width: 3.8 }),
+        }),
+        zIndex: 15,
+      }),
+    ];
+  }
+
+  if (analysisType === 'custom_probe_point') {
+    return new Style({
+      image: new Icon({ src: probePinSrc, scale: 1, anchor: [0.5, 0.5] }),
+      text: new Text({
+        text: 'Lokasi Cek',
+        offsetY: -22,
+        font: '800 11px "Plus Jakarta Sans", sans-serif',
+        fill: new Fill({ color: '#92400e' }),
+        stroke: new Stroke({ color: '#ffffff', width: 3.5 }),
+      }),
+      zIndex: 16,
+    });
+  }
+
+  if (analysisType === 'custom_sim_rs') {
+    const affectedCount = Number(feature.get('affectedCount') || 0);
+    const effScore = Number(feature.get('effectivenessScore') || 0);
+    const effLabel = feature.get('effectivenessLabel') || 'Tidak Efektif';
+    const zoneCode = feature.get('zoneCode') || '';
+    const before = feature.get('beforeScore');
+    const after = feature.get('afterScore');
+    const afterClass = feature.get('afterClass');
+    const delta = Number(feature.get('scoreDelta') || 0);
+
+    let labelText = `Simulasi RS (${effScore}/100)\n${effLabel}`;
+    let labelColor = '#065f46';
+
+    if (affectedCount === 0 || effScore < 15) {
+      labelText = `Di Luar Jangkauan (${effScore}/100)\nTidak Efektif`;
+      labelColor = '#991b1b';
+    } else if (delta > 0) {
+      labelText = `${effLabel} (${effScore}/100)\n${zoneCode}: ${before} → ${after} (${afterClass})`;
+      labelColor = '#047857';
+    } else {
+      labelText = `${effLabel} (${effScore}/100)\n${zoneCode}: Sudah Padat RS (+0)`;
+      labelColor = '#b45309';
+    }
+
+    return new Style({
+      image: new Icon({ src: simHospitalSrc, scale: 1, anchor: [0.5, 0.5] }),
+      text: new Text({
+        text: labelText,
+        offsetY: -28,
+        font: '800 11px "Plus Jakarta Sans", sans-serif',
+        fill: new Fill({ color: labelColor }),
+        stroke: new Stroke({ color: '#ffffff', width: 3.8 }),
+      }),
+      zIndex: 17,
     });
   }
 

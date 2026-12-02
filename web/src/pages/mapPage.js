@@ -10,13 +10,15 @@ import OSM from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
 import VectorSource from 'ol/source/Vector';
 import { defaults as defaultControls, ScaleLine } from 'ol/control';
-import { fromLonLat } from 'ol/proj';
+import { fromLonLat, toLonLat } from 'ol/proj';
 import {
   fetchAnalysisLayer,
+  fetchCustomBuffer,
   fetchFacilities,
   fetchRoutes,
   fetchScoring,
   fetchZones,
+  postPointCheck,
 } from '../api.js';
 import {
   ACCESS_CLASS_COLORS,
@@ -168,6 +170,15 @@ export async function renderMapPage(container, { navigate, health }) {
               ).join('')}
             </div>
           </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+            <button class="glass-btn" id="reset-layers-btn" style="font-size: 0.73rem;">
+              Kembalikan Semua Layer
+            </button>
+            <button class="glass-btn" id="clear-layers-btn" style="font-size: 0.73rem; border-color: rgba(251,113,133,0.45); color: #fecdd3;">
+              Bersihkan Layer
+            </button>
+          </div>
         </div>
 
         <div class="glass-sheet-body" id="sheet-filter" style="display: none;">
@@ -245,12 +256,53 @@ export async function renderMapPage(container, { navigate, health }) {
             </div>
           </div>
 
-          <button class="glass-btn" id="reset-filters-btn" style="width: 100%;">
-            Kembalikan Semua Filter
-          </button>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+            <button class="glass-btn" id="reset-filters-btn" style="font-size: 0.73rem;">
+              Kembalikan Semua Filter
+            </button>
+            <button class="glass-btn" id="clear-filters-btn" style="font-size: 0.73rem; border-color: rgba(251,113,133,0.45); color: #fecdd3;">
+              Bersihkan Filter
+            </button>
+          </div>
         </div>
 
         <div class="glass-sheet-body" id="sheet-analysis" style="display: none;">
+          <div class="glass-card" style="border-color: rgba(167,139,250,0.45);">
+            <h4 class="glass-card-title" style="color: #ddd6fe;">
+              <span>Analisis Interaktif (Input User)</span>
+              <button class="glass-btn" id="btn-reset-interactive" style="padding:0.18rem 0.5rem;font-size:0.68rem;">Reset</button>
+            </h4>
+
+            <div style="margin-bottom: 0.65rem;">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.76rem;margin-bottom:0.25rem;">
+                <span>Radius Buffer RS Custom</span>
+                <strong class="mono" id="custom-buffer-label">2.0 km</strong>
+              </div>
+              <div style="display:flex;gap:0.45rem;align-items:center;">
+                <input
+                  type="range"
+                  id="custom-buffer-slider"
+                  min="0.5"
+                  max="5"
+                  step="0.5"
+                  value="2"
+                  style="flex:1;accent-color:#a78bfa;cursor:pointer;"
+                />
+                <button class="glass-btn primary" id="btn-run-custom-buffer" style="padding:0.3rem 0.6rem;font-size:0.72rem;">Terapkan</button>
+              </div>
+            </div>
+
+            <div style="font-size:0.74rem;color:rgba(255,255,255,0.74);margin-bottom:0.32rem;">
+              Mode Klik Peta (Query Live MongoDB):
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem;">
+              <button class="glass-btn" id="btn-mode-nearest" style="font-size:0.72rem;padding:0.4rem 0.45rem;">Cek RS Terdekat</button>
+              <button class="glass-btn" id="btn-mode-simulate" style="font-size:0.72rem;padding:0.4rem 0.45rem;">Simulasi RS Baru</button>
+            </div>
+            <div id="interactive-mode-hint" style="display:none;margin-top:0.45rem;font-size:0.72rem;color:#fde68a;"></div>
+            <div id="interactive-result-box" style="display:none;margin-top:0.5rem;background:rgba(0,0,0,0.22);border:1px solid rgba(255,255,255,0.16);border-radius:10px;padding:0.5rem 0.6rem;font-size:0.75rem;"></div>
+          </div>
+
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
             <button class="glass-btn primary" id="btn-show-all-l4">Tampilkan Semua</button>
             <button class="glass-btn" id="btn-focus-z1-gap">Sorot Area Rumbai</button>
@@ -358,6 +410,7 @@ export async function renderMapPage(container, { navigate, health }) {
 
   let activeSheet = 'layers';
   let heatmapMode = 'all';
+  let clickAnalysisMode = null; // null | 'nearest' | 'simulate_rs'
   let activeAbortController = null;
   let baselineScoring = null;
 
@@ -393,6 +446,7 @@ export async function renderMapPage(container, { navigate, health }) {
   // Vector Sources & Layers
   const zonesSource = new VectorSource();
   const analysisSource = new VectorSource();
+  const interactiveAnalysisSource = new VectorSource();
   const routesSource = new VectorSource();
   const facilitiesSource = new VectorSource();
   const heatmapSource = new VectorSource();
@@ -407,6 +461,12 @@ export async function renderMapPage(container, { navigate, health }) {
     source: analysisSource,
     style: analysisStyleFunction,
     zIndex: 15,
+  });
+
+  const interactiveAnalysisLayer = new VectorLayer({
+    source: interactiveAnalysisSource,
+    style: analysisStyleFunction,
+    zIndex: 35,
   });
 
   const routesLayer = new VectorLayer({
@@ -446,6 +506,7 @@ export async function renderMapPage(container, { navigate, health }) {
       analysisLayer,
       routesLayer,
       heatmapLayer,
+      interactiveAnalysisLayer,
       facilitiesLayer,
     ],
     overlays: [popupOverlay],
@@ -525,9 +586,10 @@ export async function renderMapPage(container, { navigate, health }) {
         ? fetchZones({ accessClass: selectedClasses, zoneCode: selectedZones }, signal)
         : Promise.resolve({ type: 'FeatureCollection', features: [] });
 
-    const routesPromise = selectedRouteTypes.length
-      ? fetchRoutes({ routeType: selectedRouteTypes }, signal)
-      : Promise.resolve({ type: 'FeatureCollection', features: [] });
+    const routesPromise =
+      selectedRouteTypes.length && selectedZones.length
+        ? fetchRoutes({ routeType: selectedRouteTypes, zoneCode: selectedZones }, signal)
+        : Promise.resolve({ type: 'FeatureCollection', features: [] });
 
     const facilitiesPromise =
       selectedSubTypes.length && selectedZones.length
@@ -774,19 +836,131 @@ export async function renderMapPage(container, { navigate, health }) {
 
   function getClickPriority(feature, layer) {
     if (layer === facilitiesLayer) return 1;
+    if (layer === interactiveAnalysisLayer) return 2;
     if (layer === analysisLayer) {
       const t = feature.get('analysisType');
-      if (t === 'weighted_priority') return 2;
-      if (t === 'nearest_hospital_link') return 3;
-      if (t === 'overlay_gap') return 5;
-      return 7;
+      if (t === 'weighted_priority') return 3;
+      if (t === 'nearest_hospital_link') return 4;
+      if (t === 'overlay_gap') return 6;
+      return 8;
     }
-    if (layer === routesLayer) return 4;
-    if (layer === zonesLayer) return 6;
+    if (layer === routesLayer) return 5;
+    if (layer === zonesLayer) return 7;
     return 99;
   }
 
-  map.on('singleclick', (evt) => {
+  const mapViewportEl = container.querySelector('#ol-map');
+  const modeHintEl = container.querySelector('#interactive-mode-hint');
+  const resultBoxEl = container.querySelector('#interactive-result-box');
+  const btnModeNearest = container.querySelector('#btn-mode-nearest');
+  const btnModeSimulate = container.querySelector('#btn-mode-simulate');
+
+  function setClickMode(nextMode) {
+    clickAnalysisMode = clickAnalysisMode === nextMode ? null : nextMode;
+    btnModeNearest.classList.toggle('primary', clickAnalysisMode === 'nearest');
+    btnModeSimulate.classList.toggle('primary', clickAnalysisMode === 'simulate_rs');
+    mapViewportEl.style.cursor = clickAnalysisMode ? 'crosshair' : '';
+
+    if (clickAnalysisMode === 'nearest') {
+      modeHintEl.style.display = 'block';
+      modeHintEl.textContent = 'Klik titik mana saja di peta untuk mencari RS terdekat (live $geoNear).';
+    } else if (clickAnalysisMode === 'simulate_rs') {
+      modeHintEl.style.display = 'block';
+      modeHintEl.textContent = 'Klik lokasi kandidat RS baru di peta (mis. di Z1 Rumbai) untuk simulasi skor.';
+    } else {
+      modeHintEl.style.display = 'none';
+    }
+  }
+
+  function showInteractiveResult(html) {
+    resultBoxEl.style.display = 'block';
+    resultBoxEl.innerHTML = html;
+  }
+
+  map.on('singleclick', async (evt) => {
+    if (clickAnalysisMode) {
+      const [lon, lat] = toLonLat(evt.coordinate);
+      closePopup();
+      showInteractiveResult('<span style="color:rgba(255,255,255,0.75);">Menjalankan query spasial MongoDB...</span>');
+      try {
+        const res = await postPointCheck({ lon, lat, mode: clickAnalysisMode });
+        interactiveAnalysisSource.clear();
+        interactiveAnalysisSource.addFeatures(geojsonFormat.readFeatures(res.geojson));
+        interactiveAnalysisLayer.setVisible(true);
+        container.querySelector('#toggle-analysis').checked = true;
+
+        if (res.mode === 'nearest') {
+          const nh = res.nearestHospital;
+          const nearestList = (res.nearestFacilities || [])
+            .map(
+              (f) =>
+                `<div style="display:flex;justify-content:space-between;gap:0.3rem;"><span>${escapeHtml(f.name)}</span><strong class="mono">${f.distanceKm} km</strong></div>`
+            )
+            .join('');
+          showInteractiveResult(`
+            <div style="font-weight:800;color:#fde68a;margin-bottom:0.25rem;">Hasil Cek RS Terdekat</div>
+            <div>Wilayah: <strong>${escapeHtml(res.zoneName)}</strong></div>
+            <div>Status Akses: <strong>${escapeHtml(res.accessLevel)}</strong></div>
+            ${
+              nh
+                ? `<div style="margin-top:0.25rem;">RS Terdekat: <strong>${escapeHtml(nh.name)}</strong> (<span class="mono">${nh.distanceKm} km</span>)</div>`
+                : ''
+            }
+            <div style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px dashed rgba(255,255,255,0.18);font-size:0.71rem;color:rgba(255,255,255,0.82);">
+              <div style="font-weight:700;margin-bottom:0.15rem;">3 Faskes Terdekat:</div>
+              ${nearestList}
+            </div>
+          `);
+        } else if (res.simulation) {
+          const sim = res.simulation;
+          const effColor =
+            sim.effectivenessScore >= 70
+              ? '#6ee7b7'
+              : sim.effectivenessScore >= 45
+                ? '#7dd3fc'
+                : sim.effectivenessScore >= 15
+                  ? '#fde68a'
+                  : '#fda4af';
+
+          const affectedHtml = (sim.affectedZones || [])
+            .map((az) => {
+              const deltaSign = az.scoreDelta > 0 ? `+${az.scoreDelta}` : String(az.scoreDelta);
+              return `
+                <div style="margin-top:0.35rem;padding-top:0.3rem;border-top:1px dashed rgba(255,255,255,0.16);font-size:0.71rem;">
+                  <div style="display:flex;justify-content:space-between;gap:0.3rem;">
+                    <strong>${escapeHtml(az.zoneName)}</strong>
+                    <span class="mono" style="color:${az.scoreDelta > 0 ? '#6ee7b7' : 'rgba(255,255,255,0.75)'};">
+                      ${az.beforeScore}&rarr;${az.afterScore} (${deltaSign})
+                    </span>
+                  </div>
+                  <div style="color:rgba(255,255,255,0.78);margin-top:0.12rem;">
+                    Ring 0,6 km: <strong class="mono" style="color:#6ee7b7;">${az.ring1Pct}%</strong> &bull;
+                    1,5 km: <strong class="mono" style="color:#7dd3fc;">${az.ring2Pct}%</strong> &bull;
+                    3 km: <strong class="mono" style="color:#fde68a;">${az.ring3Pct}%</strong>
+                  </div>
+                  <div style="color:rgba(255,255,255,0.7);font-size:0.69rem;">
+                    Total 3 km: <span class="mono">${az.totalCoveredPct}%</span> &bull; Cakupan berbobot: <strong class="mono">${az.weightedCoveragePct}%</strong>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+
+          showInteractiveResult(`
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.35rem;margin-bottom:0.25rem;">
+              <strong style="color:${effColor};">Kelayakan: ${escapeHtml(sim.effectivenessLabel)}</strong>
+              <span class="mono" style="font-weight:800;color:${effColor};">${sim.effectivenessScore}/100</span>
+            </div>
+            <div style="font-size:0.71rem;color:rgba(255,255,255,0.82);">${escapeHtml(sim.summary)}</div>
+            ${affectedHtml}
+          `);
+        }
+      } catch (err) {
+        showInteractiveResult(`<span style="color:#fda4af;">Gagal analisis: ${escapeHtml(err.message)}</span>`);
+      }
+      return;
+    }
+
     const hits = [];
     map.forEachFeatureAtPixel(
       evt.pixel,
@@ -832,7 +1006,7 @@ export async function renderMapPage(container, { navigate, health }) {
         <div class="popup-kv"><span>Jarak RS Terdekat</span><strong class="mono">${props.nearestHospitalKm} km</strong></div>
         <div class="popup-kv"><span>Jalur Terdekat</span><strong class="mono">${props.minInterZoneRouteKm} km (${escapeHtml(props.shortestRouteCode)})</strong></div>
       `;
-    } else if (layer === analysisLayer) {
+    } else if (layer === analysisLayer || layer === interactiveAnalysisLayer) {
       const friendlyType = ANALYSIS_TYPE_META[props.analysisType]?.label || props.analysisLabel;
       popupContentEl.innerHTML = `
         <div class="popup-title">${escapeHtml(props.name)}</div>
@@ -887,7 +1061,10 @@ export async function renderMapPage(container, { navigate, health }) {
   container.querySelector('#toggle-zones').addEventListener('change', (e) => zonesLayer.setVisible(e.target.checked));
   container.querySelector('#toggle-routes').addEventListener('change', (e) => routesLayer.setVisible(e.target.checked));
   container.querySelector('#toggle-facilities').addEventListener('change', (e) => facilitiesLayer.setVisible(e.target.checked));
-  container.querySelector('#toggle-analysis').addEventListener('change', (e) => analysisLayer.setVisible(e.target.checked));
+  container.querySelector('#toggle-analysis').addEventListener('change', (e) => {
+    analysisLayer.setVisible(e.target.checked);
+    interactiveAnalysisLayer.setVisible(e.target.checked);
+  });
   container.querySelector('#toggle-heatmap').addEventListener('change', (e) => {
     heatmapLayer.setVisible(e.target.checked);
     container.querySelector('#heatmap-mode-box').style.display = e.target.checked ? 'block' : 'none';
@@ -915,22 +1092,98 @@ export async function renderMapPage(container, { navigate, health }) {
     searchTimer = setTimeout(loadFilteredLayers, 220);
   });
 
-  container.querySelector('#reset-filters-btn').addEventListener('click', () => {
-    container.querySelectorAll('#glass-sheet input[type="checkbox"]').forEach((cb) => {
-      if (cb.id === 'toggle-heatmap') {
-        cb.checked = false;
-        heatmapLayer.setVisible(false);
-        container.querySelector('#heatmap-mode-box').style.display = 'none';
-      } else {
-        cb.checked = true;
-      }
+  container.querySelector('#reset-layers-btn').addEventListener('click', () => {
+    ['#toggle-facilities', '#toggle-routes', '#toggle-zones', '#toggle-analysis'].forEach((id) => {
+      container.querySelector(id).checked = true;
+    });
+    container.querySelector('#toggle-heatmap').checked = false;
+    container.querySelector('#heatmap-mode-box').style.display = 'none';
+    container.querySelectorAll('#filter-analysis input[type="checkbox"]').forEach((cb) => {
+      cb.checked = true;
     });
     zonesLayer.setVisible(true);
     routesLayer.setVisible(true);
     facilitiesLayer.setVisible(true);
     analysisLayer.setVisible(true);
+    interactiveAnalysisLayer.setVisible(true);
+    heatmapLayer.setVisible(false);
+    loadFilteredLayers();
+  });
+
+  container.querySelector('#clear-layers-btn').addEventListener('click', () => {
+    ['#toggle-facilities', '#toggle-routes', '#toggle-zones', '#toggle-analysis', '#toggle-heatmap'].forEach((id) => {
+      container.querySelector(id).checked = false;
+    });
+    container.querySelector('#heatmap-mode-box').style.display = 'none';
+    zonesLayer.setVisible(false);
+    routesLayer.setVisible(false);
+    facilitiesLayer.setVisible(false);
+    analysisLayer.setVisible(false);
+    interactiveAnalysisLayer.setVisible(false);
+    heatmapLayer.setVisible(false);
+    closePopup();
+  });
+
+  container.querySelector('#reset-filters-btn').addEventListener('click', () => {
+    container.querySelectorAll('#sheet-filter input[type="checkbox"]').forEach((cb) => {
+      cb.checked = true;
+    });
     container.querySelector('#facility-search').value = '';
     loadFilteredLayers();
+  });
+
+  container.querySelector('#clear-filters-btn').addEventListener('click', () => {
+    container.querySelectorAll('#sheet-filter input[type="checkbox"]').forEach((cb) => {
+      cb.checked = false;
+    });
+    container.querySelector('#facility-search').value = '';
+    closePopup();
+    loadFilteredLayers();
+  });
+
+  const bufferSliderEl = container.querySelector('#custom-buffer-slider');
+  const bufferLabelEl = container.querySelector('#custom-buffer-label');
+  bufferSliderEl.addEventListener('input', () => {
+    bufferLabelEl.textContent = `${Number(bufferSliderEl.value).toFixed(1)} km`;
+  });
+
+  container.querySelector('#btn-run-custom-buffer').addEventListener('click', async () => {
+    const radiusKm = Number(bufferSliderEl.value);
+    setClickMode(null);
+    showInteractiveResult(`<span style="color:rgba(255,255,255,0.75);">Menghitung buffer ${radiusKm.toFixed(1)} km...</span>`);
+    try {
+      const { geojson, meta } = await fetchCustomBuffer(radiusKm);
+      interactiveAnalysisSource.clear();
+      interactiveAnalysisSource.addFeatures(geojsonFormat.readFeatures(geojson));
+      interactiveAnalysisLayer.setVisible(true);
+      container.querySelector('#toggle-analysis').checked = true;
+
+      const covBadges = (meta.zoneCoverage || [])
+        .map(
+          (zc) =>
+            `<span class="badge ${zc.coveragePct > 0 ? 'badge-mudah' : 'badge-sulit'}" style="font-size:0.68rem;">${escapeHtml(zc.zoneCode)}: ${zc.coveragePct}%</span>`
+        )
+        .join(' ');
+      showInteractiveResult(`
+        <div style="font-weight:800;color:#ddd6fe;margin-bottom:0.25rem;">Buffer Custom ${meta.radiusKm} km (${meta.sourceCount} RS)</div>
+        <div style="margin-bottom:0.35rem;font-size:0.72rem;color:rgba(255,255,255,0.82);">${escapeHtml(meta.summary)}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">${covBadges}</div>
+      `);
+    } catch (err) {
+      showInteractiveResult(`<span style="color:#fda4af;">Gagal hitung buffer: ${escapeHtml(err.message)}</span>`);
+    }
+  });
+
+  btnModeNearest.addEventListener('click', () => setClickMode('nearest'));
+  btnModeSimulate.addEventListener('click', () => setClickMode('simulate_rs'));
+
+  container.querySelector('#btn-reset-interactive').addEventListener('click', () => {
+    setClickMode(null);
+    interactiveAnalysisSource.clear();
+    resultBoxEl.style.display = 'none';
+    resultBoxEl.innerHTML = '';
+    bufferSliderEl.value = '2';
+    bufferLabelEl.textContent = '2.0 km';
   });
 
   container.querySelector('#btn-show-all-l4').addEventListener('click', () => isolateAnalysisType('all'));
