@@ -57,7 +57,7 @@ export function renderHomePage(container, { navigate }) {
                   <span class="list-title">Hasil Analisis Jangkauan</span>
                   <span class="subtle-tech-tag" title="Ketentuan d: Data Hasil Analisis">Data Hasil Analisis (10)</span>
                 </div>
-                <div class="list-desc">Area jangkauan RS, wilayah defisit layanan, jarak RS terdekat, dan rekomendasi prioritas.</div>
+                <div class="list-desc">Area jangkauan RS, wilayah defisit layanan, cek RS terdekat, hingga simulasi RS baru interaktif.</div>
               </div>
             </li>
           </ul>
@@ -74,9 +74,9 @@ export function renderHomePage(container, { navigate }) {
               <div>
                 <div class="list-title-row">
                   <span class="list-title">Buffer Analisis</span>
-                  <span class="subtle-tech-tag">Radius 0,6 / 1,5 / 3,0 km</span>
+                  <span class="subtle-tech-tag">Radius 0,6 / 1,5 / 3,0 km &amp; Custom</span>
                 </div>
-                <div class="list-desc">Mengukur area jangkauan pelayanan di sekitar seluruh titik Rumah Sakit.</div>
+                <div class="list-desc">Mengukur area jangkauan RS serta slider radius buffer custom secara real-time di peta.</div>
               </div>
             </li>
             <li class="clean-list-item">
@@ -96,7 +96,7 @@ export function renderHomePage(container, { navigate }) {
                   <span class="list-title">Spatial Query</span>
                   <span class="subtle-tech-tag">$geoWithin &amp; $geoNear</span>
                 </div>
-                <div class="list-desc">Menghitung jumlah fasilitas per zona serta jarak eksak pusat zona ke RS terdekat.</div>
+                <div class="list-desc">Menghitung fasilitas per zona serta cek jarak eksak RS terdekat dari titik pilihan pengguna.</div>
               </div>
             </li>
             <li class="clean-list-item">
@@ -104,9 +104,9 @@ export function renderHomePage(container, { navigate }) {
               <div>
                 <div class="list-title-row">
                   <span class="list-title">Weighted Overlay</span>
-                  <span class="subtle-tech-tag">Skoring &amp; Prioritas</span>
+                  <span class="subtle-tech-tag">Skoring &amp; Simulasi RS</span>
                 </div>
-                <div class="list-desc">Penilaian 4 kriteria aksesibilitas dan penentuan prioritas penempatan RS baru.</div>
+                <div class="list-desc">Penilaian 4 kriteria aksesibilitas dan simulasi Multi-Ring Buffer penempatan RS baru (kelayakan 0–100).</div>
               </div>
             </li>
           </ul>

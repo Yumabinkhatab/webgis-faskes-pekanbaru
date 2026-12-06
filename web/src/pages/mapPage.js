@@ -371,6 +371,19 @@ export async function renderMapPage(container, { navigate, health }) {
           <span class="color-swatch" style="border-radius: 50%; background: #10b981; border: 2px solid #fef08a; width: 13px; height: 13px; margin-top:0;"></span>
           <span>Usulan Lokasi RS Baru</span>
         </div>
+        <div style="font-weight: 700; color: rgba(255,255,255,0.75); margin-top: 0.55rem;">Analisis Interaktif</div>
+        <div class="legend-row">
+          <span class="color-swatch" style="background: rgba(139,92,246,0.35); border: 1.5px dashed #a78bfa; margin-top:0;"></span>
+          <span>Buffer Custom RS</span>
+        </div>
+        <div class="legend-row">
+          <span class="color-swatch" style="border-radius: 50%; background: #059669; border: 2px solid #fef08a; width: 13px; height: 13px; margin-top:0;"></span>
+          <span>Simulasi RS Baru &amp; Multi-Ring</span>
+        </div>
+        <div class="legend-row">
+          <span class="color-swatch" style="border-radius: 50%; background: #f59e0b; border: 1.5px solid #ffffff; width: 10px; height: 10px; margin-top:0;"></span>
+          <span>Titik Cek &amp; Garis RS Terdekat</span>
+        </div>
       </div>
 
       <!-- Bottom-Center Apple iOS Liquid Glass Dock -->
@@ -836,17 +849,34 @@ export async function renderMapPage(container, { navigate, health }) {
 
   function getClickPriority(feature, layer) {
     if (layer === facilitiesLayer) return 1;
-    if (layer === interactiveAnalysisLayer) return 2;
+    if (layer === interactiveAnalysisLayer) {
+      const t = feature.get('analysisType');
+      if (t === 'custom_sim_rs' || t === 'custom_probe_point') return 2;
+      if (t === 'custom_nearest_link') return 2.5;
+      if (t === 'custom_sim_buffer') {
+        const r = Number(feature.get('radiusKm') || 3);
+        if (r <= 0.7) return 3.1;
+        if (r <= 1.6) return 3.2;
+        return 3.3;
+      }
+      return 3.5;
+    }
     if (layer === analysisLayer) {
       const t = feature.get('analysisType');
-      if (t === 'weighted_priority') return 3;
-      if (t === 'nearest_hospital_link') return 4;
-      if (t === 'overlay_gap') return 6;
-      return 8;
+      if (t === 'weighted_priority') return 4;
+      if (t === 'nearest_hospital_link') return 5;
+      if (t === 'overlay_gap') return 7;
+      return 9;
     }
-    if (layer === routesLayer) return 5;
-    if (layer === zonesLayer) return 7;
+    if (layer === routesLayer) return 6;
+    if (layer === zonesLayer) return 8;
     return 99;
+  }
+
+  function ensureAnalysisLayersVisible() {
+    analysisLayer.setVisible(true);
+    interactiveAnalysisLayer.setVisible(true);
+    container.querySelector('#toggle-analysis').checked = true;
   }
 
   const mapViewportEl = container.querySelector('#ol-map');
@@ -886,8 +916,7 @@ export async function renderMapPage(container, { navigate, health }) {
         const res = await postPointCheck({ lon, lat, mode: clickAnalysisMode });
         interactiveAnalysisSource.clear();
         interactiveAnalysisSource.addFeatures(geojsonFormat.readFeatures(res.geojson));
-        interactiveAnalysisLayer.setVisible(true);
-        container.querySelector('#toggle-analysis').checked = true;
+        ensureAnalysisLayersVisible();
 
         if (res.mode === 'nearest') {
           const nh = res.nearestHospital;
@@ -1008,13 +1037,15 @@ export async function renderMapPage(container, { navigate, health }) {
       `;
     } else if (layer === analysisLayer || layer === interactiveAnalysisLayer) {
       const friendlyType = ANALYSIS_TYPE_META[props.analysisType]?.label || props.analysisLabel;
+      const scoreImproved = Number(props.afterScore) > Number(props.beforeScore);
       popupContentEl.innerHTML = `
         <div class="popup-title">${escapeHtml(props.name)}</div>
         <div class="popup-kv"><span>Analisis</span><strong>${escapeHtml(friendlyType)}</strong></div>
         ${props.radiusKm ? `<div class="popup-kv"><span>Radius Jangkauan</span><strong class="mono">${props.radiusKm} km</strong></div>` : ''}
         ${props.uncoveredPct !== undefined ? `<div class="popup-kv"><span>Belum Terjangkau</span><strong class="mono">${props.uncoveredPct}% (${props.uncoveredKm2} km²)</strong></div>` : ''}
         ${props.distanceKm !== undefined ? `<div class="popup-kv"><span>Jarak RS Terdekat</span><strong class="mono">${props.distanceKm} km</strong></div>` : ''}
-        ${props.beforeScore !== undefined ? `<div class="popup-kv"><span>Perubahan Skor</span><strong style="color:#6ee7b7;">${props.beforeScore} (${escapeHtml(props.beforeClass)}) &rarr; ${props.afterScore} (${escapeHtml(props.afterClass)})</strong></div>` : ''}
+        ${props.effectivenessScore !== undefined ? `<div class="popup-kv"><span>Kelayakan Lokasi</span><strong class="mono">${props.effectivenessScore}/100 (${escapeHtml(props.effectivenessLabel)})</strong></div>` : ''}
+        ${props.beforeScore !== undefined ? `<div class="popup-kv"><span>Perubahan Skor</span><strong style="color:${scoreImproved ? '#6ee7b7' : '#fde68a'};">${props.beforeScore} (${escapeHtml(props.beforeClass)}) &rarr; ${props.afterScore} (${escapeHtml(props.afterClass)})</strong></div>` : ''}
         <p style="margin: 0.45rem 0 0; font-size: 0.76rem; color: rgba(255,255,255,0.8);">${escapeHtml(props.summary)}</p>
       `;
     }
@@ -1155,8 +1186,7 @@ export async function renderMapPage(container, { navigate, health }) {
       const { geojson, meta } = await fetchCustomBuffer(radiusKm);
       interactiveAnalysisSource.clear();
       interactiveAnalysisSource.addFeatures(geojsonFormat.readFeatures(geojson));
-      interactiveAnalysisLayer.setVisible(true);
-      container.querySelector('#toggle-analysis').checked = true;
+      ensureAnalysisLayersVisible();
 
       const covBadges = (meta.zoneCoverage || [])
         .map(

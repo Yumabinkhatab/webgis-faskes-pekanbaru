@@ -75,6 +75,7 @@
     - **Slider Radius Buffer RS Custom (`0,5 – 5,0 km`)** + tombol **Terapkan** & **Reset**.
     - **Mode Klik Peta — Cek RS Terdekat:** klik lokasi bebas → gambar pin + garis ke RS terdekat + 3 faskes terdekat.
     - **Mode Klik Peta — Simulasi RS Baru:** klik lokasi kandidat → gambar **3 cincin Multi-Ring Buffer (`0,6 / 1,5 / 3,0 km`)** + ikon RS simulasi + kartu kelayakan lokasi (`0–100`), rincian `%` irisan per cincin, dan dampak skor `Before → After` untuk semua zona teriris.
+  - **Legenda Peta & Konsistensi Interaksi:** Legenda turut menampilkan simbol fitur analisis interaktif (`Buffer Custom RS`, `Simulasi RS Baru & Multi-Ring`, serta `Titik Cek & Garis RS Terdekat`); klik pada titik/garis interaktif diprioritaskan di atas poligon cincin dan popup menampilkan nilai kelayakan lokasi (`0–100`). [README.md](README.md) dan halaman beranda (`homePage.js`) juga telah disinkronkan.
 
 ---
 

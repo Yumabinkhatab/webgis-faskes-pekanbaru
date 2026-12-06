@@ -12,20 +12,20 @@ Aplikasi Sistem Informasi Geografis berbasis web (**OpenLayers + Express + Mongo
   1. **Fasilitas Kesehatan (`Data Point`)** — `30` titik (12 Rumah Sakit, 8 Apotek, 7 Klinik, 2 Praktik Dokter, 1 Instansi Kesehatan) dengan ikon SVG dan ukuran tergraduasi.
   2. **Jalur Penghubung Wilayah (`Data Polyline`)** — `5` koridor (`J1–J5`) mengikuti geometri jalan asli Kota Pekanbaru dengan 5 warna berbeda.
   3. **Zona Akses (`Data Polygon`)** — `5` zona koridor survei (`Z1–Z5`) dengan klasifikasi `Sangat mudah`, `Mudah`, `Sedang`, dan `Sulit`.
-  4. **Hasil Analisis Jangkauan (`Data Hasil Analisis`)** — `10` fitur hasil analisis:
-     - **Buffer Analisis**: radius jangkauan RS (`0.6 km`, `1.5 km`, `3.0 km`).
+  4. **Hasil Analisis Jangkauan (`Data Hasil Analisis`)** — `10` fitur hasil analisis statis + layer **Analisis Interaktif** (*real-time* dari input pengguna):
+     - **Buffer Analisis**: radius jangkauan RS (`0.6 km`, `1.5 km`, `3.0 km`) serta **Buffer Custom RS (`0.5–5.0 km`)** via `@turf/turf`.
      - **Overlay Analisis (*Difference*)**: identifikasi area di luar radius RS `3.0 km` (**100% wilayah `Z1 Rumbai`**).
-     - **Spatial Query (`$geoNear`)**: jarak pusat aktivitas zona ke RS terdekat.
-     - **Weighted Overlay**: prioritas intervensi dan rekomendasi penempatan RS baru di `Z1 Rumbai` (skor `7 Sulit` → `11 Mudah`).
+     - **Spatial Query (`$geoWithin` & `$geoNear`)**: jarak pusat aktivitas zona maupun titik klik bebas pengguna ke RS terdekat dan 3 faskes terdekat.
+     - **Weighted Overlay & Simulasi RS Baru**: prioritas intervensi di `Z1 Rumbai` (skor `7 Sulit` → `11 Mudah`) serta mode klik **Simulasi RS Baru** berbasis *Multi-Ring Buffer* (`0.6 / 1.5 / 3.0 km`) dan skor kelayakan lokasi (`0–100`).
   5. **Peta Kepadatan (`Heatmap`)** — lapisan opsional untuk seluruh fasilitas atau Rumah Sakit saja.
-- **Filter Interaktif**: Checkbox kategori layer, kelas akses zona, wilayah `Z1–Z5`, jenis jalur, kategori fasilitas, komponen analisis Layer 4, dan pencarian nama fasilitas langsung via REST API.
+- **Filter & Kontrol Layer Interaktif**: Checkbox kategori layer, kelas akses zona, wilayah `Z1–Z5` (termasuk penyaringan jalur `routes`), jenis jalur, kategori fasilitas, komponen analisis Layer 4, pencarian nama fasilitas langsung via REST API, serta tombol **Kembalikan Semua / Bersihkan** terpisah untuk tab *Layer* dan *Filter*.
 
 ---
 
 ## Struktur Proyek
 
 ```text
-PA/
+PA_sig/
 ├── data/
 │   ├── raw/
 │   │   └── survey_faskes_pekanbaru.csv   # Data survei sumber (40 baris)
@@ -73,7 +73,7 @@ PA/
 - Cluster **MongoDB Atlas** dengan Network Access yang mengizinkan IP Anda (atau `0.0.0.0/0` untuk demo).
 
 ### 2. Instalasi Dependensi
-Jalankan di folder `PA`:
+Jalankan di folder `PA_sig`:
 ```bash
 npm run install:all
 ```
@@ -118,3 +118,5 @@ npm run seed      # Import 4 collection + buat index 2dsphere di MongoDB Atlas
 - `GET /api/facilities` — GeoJSON fasilitas kesehatan (`?facilitySubType=Rumah%20Sakit&zoneCode=Z2&q=Arifin`).
 - `GET /api/analysis/layer` — GeoJSON Layer 4 hasil analisis (`?analysisType=buffer_rs,overlay_gap&zoneCode=Z1`).
 - `GET /api/analysis/scoring` — skor aksesibilitas live (`$geoWithin`, `$geoNear`, koridor antar-zona) beserta ringkasan Layer 4.
+- `GET /api/analysis/custom-buffer` — buffer *dissolved* seluruh Rumah Sakit secara *real-time* (`?radiusKm=0.3..6.0`) lengkap dengan persentase cakupan `Z1–Z5`.
+- `POST /api/analysis/point-check` — analisis titik klik pengguna (`{ lon, lat, mode: 'nearest' | 'simulate_rs' }`) untuk mencari RS & 3 faskes terdekat atau menjalankan simulasi RS baru berbasis *Multi-Ring Buffer* (`0–100`).

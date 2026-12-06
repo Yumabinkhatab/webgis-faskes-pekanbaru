@@ -785,10 +785,21 @@ select {
   top: 72px;
   right: 16px;
   z-index: 28;
-  width: 255px;
+  width: 258px;
+  max-height: calc(100vh - 185px);
+  overflow-y: auto;
   border-radius: 22px;
-  padding: 0.8rem 0.9rem;
-  font-size: 0.75rem;
+  padding: 0.72rem 0.88rem;
+  font-size: 0.73rem;
+}
+
+.legend-glass::-webkit-scrollbar {
+  width: 5px;
+}
+
+.legend-glass::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
 }
 
 .legend-glass.hidden {
@@ -799,7 +810,7 @@ select {
   display: flex;
   align-items: center;
   gap: 0.48rem;
-  margin-top: 0.3rem;
+  margin-top: 0.22rem;
 }
 
 .legend-line {
