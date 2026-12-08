@@ -1,6 +1,7 @@
 /**
- * Lightweight animated topographic contour lines on Canvas 2D
- * tailored for the deep emerald hero backdrop (#0b4438).
+ * Clean Clinical Cartographic Backdrop on Canvas 2D:
+ * Subtle precision coordinate dot-grid + faint medical crosshairs + gentle cobalt/teal radar arcs
+ * designed specifically for our Light Clinical Ivory & Surgical Cobalt theme.
  */
 export function createTopoBackground(canvas) {
   const ctx = canvas.getContext('2d');
@@ -8,13 +9,6 @@ export function createTopoBackground(canvas) {
   let running = true;
   let paused = false;
   let phase = 0;
-
-  const rings = [
-    { cx: 0.16, cy: 0.24, rx: 0.34, ry: 0.28, wob: 0.11, freq: 3, label: '15m', count: 5 },
-    { cx: 0.82, cy: 0.22, rx: 0.30, ry: 0.26, wob: 0.09, freq: 4, label: '25m', count: 4 },
-    { cx: 0.56, cy: 0.86, rx: 0.36, ry: 0.24, wob: 0.12, freq: 3, label: '35m', count: 4 },
-    { cx: 0.14, cy: 0.88, rx: 0.26, ry: 0.22, wob: 0.08, freq: 5, label: '20m', count: 3 },
-  ];
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -29,77 +23,72 @@ export function createTopoBackground(canvas) {
   function drawFrame() {
     if (!running) return;
     rafId = requestAnimationFrame(drawFrame);
-    if (!paused) phase += 0.0032;
+    if (!paused) phase += 0.004;
 
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle coordinate crosshairs (cartographic accent unique to GIS)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+    // 1. Subtle architectural cartographic dot grid (36px spacing)
+    ctx.fillStyle = 'rgba(11, 94, 215, 0.085)';
+    const gap = 36;
+    for (let x = 24; x < w; x += gap) {
+      for (let y = 78; y < h; y += gap) {
+        ctx.fillRect(x, y, 1.4, 1.4);
+      }
+    }
+
+    // 2. Faint surgical plus registration marks every 180px
+    ctx.strokeStyle = 'rgba(13, 148, 136, 0.14)';
     ctx.lineWidth = 1;
-    const step = 120;
-    for (let gx = 60; gx < w; gx += step) {
-      for (let gy = 60; gy < h; gy += step) {
+    for (let x = 96; x < w; x += 180) {
+      for (let y = 114; y < h; y += 180) {
         ctx.beginPath();
-        ctx.moveTo(gx - 4, gy);
-        ctx.lineTo(gx + 4, gy);
-        ctx.moveTo(gx, gy - 4);
-        ctx.lineTo(gx, gy + 4);
+        ctx.moveTo(x - 4.5, y);
+        ctx.lineTo(x + 4.5, y);
+        ctx.moveTo(x, y - 4.5);
+        ctx.lineTo(x, y + 4.5);
         ctx.stroke();
       }
     }
 
-    // Organic drifting topographic elevation contours
-    rings.forEach((group, gi) => {
-      const gx = group.cx * w + Math.sin(phase + gi * 1.4) * 14;
-      const gy = group.cy * h + Math.cos(phase * 0.8 + gi) * 10;
-
-      for (let k = 1; k <= group.count; k++) {
-        const scale = 0.42 + (k / group.count) * 0.85;
-        const rx = group.rx * w * scale;
-        const ry = group.ry * h * scale;
-        const isMajor = k === group.count - 1;
-
-        ctx.beginPath();
-        const steps = 96;
-        let labelX = 0;
-        let labelY = 0;
-        let labelAngle = 0;
-
-        for (let i = 0; i <= steps; i++) {
-          const a = (i / steps) * Math.PI * 2;
-          const wave =
-            1 +
-            group.wob * Math.sin(a * group.freq + phase * 1.1 + gi) +
-            group.wob * 0.55 * Math.cos(a * (group.freq + 2) - phase * 0.7);
-          const x = gx + Math.cos(a) * rx * wave;
-          const y = gy + Math.sin(a) * ry * wave;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-          if (i === Math.floor(steps * (0.14 + gi * 0.19))) {
-            labelX = x;
-            labelY = y;
-            labelAngle = a + Math.PI / 2;
-          }
-        }
-        ctx.closePath();
-        ctx.strokeStyle = isMajor ? 'rgba(242, 166, 59, 0.12)' : 'rgba(147, 213, 187, 0.085)';
-        ctx.lineWidth = isMajor ? 1.15 : 0.85;
-        ctx.stroke();
-
-        if (isMajor && labelX > 24 && labelX < w - 40 && labelY > 70 && labelY < h - 30) {
-          ctx.save();
-          ctx.translate(labelX, labelY);
-          const normAng = ((labelAngle + Math.PI / 2) % Math.PI) - Math.PI / 2;
-          ctx.rotate(normAng * 0.35);
-          ctx.font = '600 10px "JetBrains Mono", monospace';
-          ctx.fillStyle = 'rgba(242, 166, 59, 0.34)';
-          ctx.fillText(group.label, -10, 3);
-          ctx.restore();
-        }
-      }
+    // 3. Soft concentric clinical radius rings behind the 3D Pekanbaru maket (right side)
+    const cx = w * 0.67;
+    const cy = h * 0.49;
+    const radii = [160, 260, 360, 470];
+    radii.forEach((baseR, idx) => {
+      const r = baseR + Math.sin(phase + idx * 0.8) * 6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = idx % 2 === 0
+        ? 'rgba(11, 94, 215, 0.07)'
+        : 'rgba(13, 148, 136, 0.065)';
+      ctx.lineWidth = 1;
+      if (idx === 1 || idx === 3) ctx.setLineDash([5, 7]);
+      else ctx.setLineDash([]);
+      ctx.stroke();
     });
+    ctx.setLineDash([]);
+
+    // 4. Subtle animated clinical ECG pulse line running softly near lower-left baseline
+    const pulseY = h - 108;
+    const startX = Math.max(36, w * 0.045);
+    const pulseW = Math.min(340, w * 0.28);
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(11, 94, 215, 0.13)';
+    ctx.lineWidth = 1.4;
+    for (let px = 0; px <= pulseW; px += 2) {
+      const u = (px / pulseW + phase * 0.08) % 1;
+      let dy = 0;
+      if (u > 0.42 && u < 0.46) dy = -5 * Math.sin(((u - 0.42) / 0.04) * Math.PI);
+      else if (u >= 0.48 && u < 0.50) dy = 6;
+      else if (u >= 0.50 && u < 0.53) dy = -19 * Math.sin(((u - 0.50) / 0.03) * Math.PI);
+      else if (u >= 0.53 && u < 0.55) dy = 9;
+      else if (u >= 0.58 && u < 0.64) dy = -6 * Math.sin(((u - 0.58) / 0.06) * Math.PI);
+      if (px === 0) ctx.moveTo(startX + px, pulseY + dy);
+      else ctx.lineTo(startX + px, pulseY + dy);
+    }
+    ctx.stroke();
   }
 
   window.addEventListener('resize', resize);

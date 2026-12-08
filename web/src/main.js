@@ -8,30 +8,36 @@ const appEl = document.getElementById('app');
 
 appEl.innerHTML = `
   <div class="app-shell is-web-view" id="app-shell">
-    <!-- Floating Centered Dark-Emerald Glass Pill Navbar (Home Landing Page) -->
-    <header class="float-topbar" id="float-topbar">
-      <div class="float-topbar-pill">
-        <a href="/" class="ft-brand" id="brand-link" aria-label="Beranda WebGIS Faskes Pekanbaru">
-          <span class="ft-brand-mark" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7Z" fill="currentColor"/>
-              <path d="M12 6.5v5M9.5 9h5" stroke="#f2a63b" stroke-width="2.3" stroke-linecap="round"/>
+    <!-- Full-Width Translucent Clinical Top Bar (Home Landing Page) -->
+    <header class="med-topbar" id="med-topbar">
+      <div class="med-topbar-inner">
+        <a href="/" class="mt-brand" id="brand-link" aria-label="Beranda MedAtlas Pekanbaru">
+          <span class="mt-brand-mark" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <rect x="9.5" y="3.5" width="5" height="17" rx="1.4" fill="currentColor"/>
+              <rect x="3.5" y="9.5" width="17" height="5" rx="1.4" fill="currentColor"/>
             </svg>
           </span>
-          <span class="ft-brand-word">faskespku<em>.</em></span>
+          <span class="mt-brand-stack">
+            <span class="mt-brand-name">MedAtlas <em>Pekanbaru</em></span>
+            <span class="mt-brand-sub">SIG Aksesibilitas Faskes</span>
+          </span>
         </a>
 
-        <nav class="ft-nav" id="ft-nav" aria-label="Navigasi utama">
-          <span class="ft-nav-slider" id="ft-nav-slider" aria-hidden="true"></span>
-          <button class="ft-nav-btn is-active" data-route="/">Beranda</button>
-          <button class="ft-nav-btn" data-scroll="overview-section">Ringkasan</button>
-          <button class="ft-nav-btn" data-route="/map">Peta Interaktif</button>
+        <nav class="mt-nav" id="mt-nav" aria-label="Navigasi utama">
+          <span class="mt-nav-bar" id="mt-nav-bar" aria-hidden="true"></span>
+          <button class="mt-nav-btn is-active" data-route="/">Beranda</button>
+          <button class="mt-nav-btn" data-scroll="overview-section">Ringkasan Data</button>
+          <button class="mt-nav-btn" data-route="/map">Peta Interaktif</button>
         </nav>
 
-        <button class="ft-meta-pill" id="db-status-pill" title="Status koneksi live MongoDB Atlas">
-          <span class="ft-db-dot"></span>
-          <span id="db-status-text">30 Faskes</span>
-        </button>
+        <div class="mt-right">
+          <div class="mt-status" id="db-status-pill" title="Status koneksi live MongoDB Atlas">
+            <span class="mt-status-dot"></span>
+            <span id="db-status-text">Atlas &middot; 30 Faskes</span>
+          </div>
+          <button class="mt-cta" id="mt-open-map">Buka Peta &rarr;</button>
+        </div>
       </div>
     </header>
 
@@ -43,19 +49,19 @@ const appShell = document.getElementById('app-shell');
 const pageRoot = document.getElementById('page-root');
 const dbStatusPill = document.getElementById('db-status-pill');
 const dbStatusText = document.getElementById('db-status-text');
-const navEl = document.getElementById('ft-nav');
-const sliderEl = document.getElementById('ft-nav-slider');
+const navEl = document.getElementById('mt-nav');
+const barEl = document.getElementById('mt-nav-bar');
 
 let activeCleanup = null;
 let lastHealthData = null;
 
-function positionNavSlider(activeBtn) {
-  if (!activeBtn || !navEl || !sliderEl) return;
+function positionNavBar(activeBtn) {
+  if (!activeBtn || !navEl || !barEl) return;
   const navRect = navEl.getBoundingClientRect();
   const btnRect = activeBtn.getBoundingClientRect();
-  sliderEl.style.setProperty('--pill-x', `${btnRect.left - navRect.left}px`);
-  sliderEl.style.setProperty('--pill-w', `${btnRect.width}px`);
-  sliderEl.style.opacity = '1';
+  barEl.style.setProperty('--bar-x', `${btnRect.left - navRect.left + 8}px`);
+  barEl.style.setProperty('--bar-w', `${Math.max(24, btnRect.width - 16)}px`);
+  barEl.style.opacity = '1';
 }
 
 function updateActiveNav(pathname) {
@@ -64,13 +70,13 @@ function updateActiveNav(pathname) {
   appShell.classList.toggle('is-web-view', !isMap);
 
   let activeBtn = null;
-  document.querySelectorAll('.ft-nav-btn').forEach((btn) => {
+  document.querySelectorAll('.mt-nav-btn').forEach((btn) => {
     const isMatch = btn.getAttribute('data-route') === pathname;
     btn.classList.toggle('is-active', isMatch);
     if (isMatch) activeBtn = btn;
   });
   if (!isMap && activeBtn) {
-    requestAnimationFrame(() => positionNavSlider(activeBtn));
+    requestAnimationFrame(() => positionNavBar(activeBtn));
   }
 }
 
@@ -106,19 +112,21 @@ document.getElementById('brand-link').addEventListener('click', (e) => {
   }
 });
 
-document.querySelectorAll('.ft-nav-btn').forEach((btn) => {
+document.getElementById('mt-open-map').addEventListener('click', () => navigate('/map'));
+
+document.querySelectorAll('.mt-nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const scrollTarget = btn.getAttribute('data-scroll');
     if (scrollTarget) {
-      document.querySelectorAll('.ft-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
-      positionNavSlider(btn);
+      document.querySelectorAll('.mt-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+      positionNavBar(btn);
       document.getElementById(scrollTarget)?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
     const route = btn.getAttribute('data-route');
     if (route === '/' && window.location.pathname === '/') {
-      document.querySelectorAll('.ft-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
-      positionNavSlider(btn);
+      document.querySelectorAll('.mt-nav-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+      positionNavBar(btn);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -126,30 +134,29 @@ document.querySelectorAll('.ft-nav-btn').forEach((btn) => {
   });
 });
 
-dbStatusPill.addEventListener('click', () => navigate('/map'));
-
 window.addEventListener('resize', () => {
-  const activeBtn = document.querySelector('.ft-nav-btn.is-active');
+  const activeBtn = document.querySelector('.mt-nav-btn.is-active');
   if (activeBtn && window.location.pathname !== '/map') {
-    positionNavSlider(activeBtn);
+    positionNavBar(activeBtn);
   }
 });
 
 window.addEventListener('scroll', () => {
   if (window.location.pathname === '/map') return;
-  const topbar = document.getElementById('float-topbar');
+  const topbar = document.getElementById('med-topbar');
   const overview = document.getElementById('overview-section');
   if (!topbar || !overview) return;
   const rect = overview.getBoundingClientRect();
-  const inLightSection = rect.top <= 76;
-  topbar.classList.toggle('is-light', inLightSection);
+  const scrolled = window.scrollY > 18;
+  topbar.classList.toggle('is-scrolled', scrolled);
 
-  const btnHome = document.querySelector('.ft-nav-btn[data-route="/"]');
-  const btnOverview = document.querySelector('.ft-nav-btn[data-scroll="overview-section"]');
-  const nextActive = inLightSection ? btnOverview : btnHome;
+  const inOverview = rect.top <= 90;
+  const btnHome = document.querySelector('.mt-nav-btn[data-route="/"]');
+  const btnOverview = document.querySelector('.mt-nav-btn[data-scroll="overview-section"]');
+  const nextActive = inOverview ? btnOverview : btnHome;
   if (nextActive && !nextActive.classList.contains('is-active')) {
-    document.querySelectorAll('.ft-nav-btn').forEach((b) => b.classList.toggle('is-active', b === nextActive));
-    positionNavSlider(nextActive);
+    document.querySelectorAll('.mt-nav-btn').forEach((b) => b.classList.toggle('is-active', b === nextActive));
+    positionNavBar(nextActive);
   }
 }, { passive: true });
 
@@ -164,11 +171,11 @@ async function refreshHealthBadge() {
     const facCnt = health?.collections?.facilities ?? 30;
     dbStatusPill.classList.remove('is-error');
     dbStatusPill.title = `Terhubung ke MongoDB Atlas (${health.database}) — ${facCnt} faskes`;
-    dbStatusText.textContent = `${facCnt} Faskes`;
+    dbStatusText.textContent = `Atlas · ${facCnt} Faskes`;
   } catch (err) {
     dbStatusPill.classList.add('is-error');
     dbStatusPill.title = 'Database offline';
-    dbStatusText.textContent = 'Offline';
+    dbStatusText.textContent = 'Atlas Offline';
   }
 }
 

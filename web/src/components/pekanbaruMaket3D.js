@@ -2,21 +2,21 @@ import * as THREE from 'three';
 import pekanbaruBase from '../data/pekanbaruBase.json';
 
 export const CATEGORY_COLORS = {
-  'Rumah Sakit': '#e05252',
-  Apotek: '#10b981',
-  Klinik: '#3b82f6',
-  'Praktik Dokter': '#8b5cf6',
-  'Instansi Kesehatan': '#f2a63b',
+  'Rumah Sakit': '#dc2626',
+  Apotek: '#0d9488',
+  Klinik: '#0b5ed7',
+  'Praktik Dokter': '#6366f1',
+  'Instansi Kesehatan': '#d97706',
 };
 
 export const ACCESS_COLORS = {
-  'Sangat mudah': '#15803d',
-  Mudah: '#d97706',
-  Sedang: '#ea580c',
+  'Sangat mudah': '#0d9488',
+  Mudah: '#0284c7',
+  Sedang: '#d97706',
   Sulit: '#dc2626',
 };
 
-// Geographic projection center for Kota Pekanbaru (matching 15 kecamatan bbox)
+// Geographic projection center for Kota Pekanbaru (15 kecamatan bbox)
 const ORIGIN_LON = 101.445;
 const ORIGIN_LAT = 0.533;
 const SCALE_X = 74.0;
@@ -32,7 +32,6 @@ function ringToShape(ring) {
   const shape = new THREE.Shape();
   ring.forEach(([lon, lat], idx) => {
     const [x, z] = lonLatToWorld(lon, lat);
-    // Shape sits in XY; after rotateX(-PI/2), shapeY maps to -Z, so use -z
     if (idx === 0) shape.moveTo(x, -z);
     else shape.lineTo(x, -z);
   });
@@ -46,41 +45,42 @@ function createPinTexture(colorHex, glyphType) {
   c.height = size;
   const ctx = c.getContext('2d');
 
-  // Drop shadow
+  // Crisp studio drop shadow for light clinical theme
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.38)';
+  ctx.shadowColor = 'rgba(15, 39, 71, 0.28)';
   ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 4;
+  ctx.shadowOffsetY = 5;
 
-  // Teardrop pin silhouette
+  // Rounded medical badge pin (distinct geometric silhouette: squircle + crisp pointer tip)
   ctx.beginPath();
-  ctx.arc(64, 48, 34, Math.PI * 0.82, Math.PI * 2.18, false);
-  ctx.quadraticCurveTo(86, 82, 64, 114);
-  ctx.quadraticCurveTo(42, 82, 64 - 34 * Math.cos(Math.PI * 0.18), 48 + 34 * Math.sin(Math.PI * 0.18));
+  ctx.roundRect(30, 14, 68, 66, 20);
+  ctx.moveTo(52, 78);
+  ctx.lineTo(64, 108);
+  ctx.lineTo(76, 78);
   ctx.closePath();
   ctx.fillStyle = colorHex;
   ctx.fill();
   ctx.restore();
 
-  // Crisp white rim
-  ctx.lineWidth = 5;
+  // Crisp white ring frame
+  ctx.lineWidth = 4.5;
   ctx.strokeStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(30, 14, 68, 66, 20);
   ctx.stroke();
 
-  // Inner symbol (medical cross for RS, pill/dot/plus for others)
+  // Inner medical glyph
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#ffffff';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
   if (glyphType === 'Rumah Sakit') {
-    // Bold medical cross
-    ctx.fillRect(58, 32, 12, 32);
-    ctx.fillRect(48, 42, 32, 12);
+    ctx.fillRect(58, 30, 12, 34);
+    ctx.fillRect(47, 41, 34, 12);
   } else if (glyphType === 'Apotek') {
-    // Capsule / mortar cross
     ctx.save();
-    ctx.translate(64, 48);
+    ctx.translate(64, 47);
     ctx.rotate(-Math.PI / 4);
     ctx.beginPath();
     ctx.roundRect(-16, -7, 32, 14, 7);
@@ -93,34 +93,31 @@ function createPinTexture(colorHex, glyphType) {
     ctx.stroke();
     ctx.restore();
   } else if (glyphType === 'Klinik') {
-    // Heartbeat / stethoscope ring + plus
     ctx.lineWidth = 4.5;
     ctx.beginPath();
-    ctx.moveTo(44, 49);
-    ctx.lineTo(54, 49);
-    ctx.lineTo(59, 37);
+    ctx.moveTo(43, 48);
+    ctx.lineTo(53, 48);
+    ctx.lineTo(58, 35);
     ctx.lineTo(67, 59);
-    ctx.lineTo(72, 49);
-    ctx.lineTo(84, 49);
+    ctx.lineTo(72, 48);
+    ctx.lineTo(85, 48);
     ctx.stroke();
   } else if (glyphType === 'Praktik Dokter') {
-    // Circle + small cross
     ctx.beginPath();
-    ctx.arc(64, 44, 9, 0, Math.PI * 2);
+    ctx.arc(64, 41, 9, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(64, 64, 13, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.arc(64, 63, 13, Math.PI * 1.15, Math.PI * 1.85);
     ctx.lineWidth = 5;
     ctx.stroke();
   } else {
-    // Shield / diamond for Instansi Kesehatan
     ctx.beginPath();
-    ctx.moveTo(64, 32);
-    ctx.lineTo(78, 42);
-    ctx.lineTo(74, 60);
-    ctx.lineTo(64, 66);
-    ctx.lineTo(54, 60);
-    ctx.lineTo(50, 42);
+    ctx.moveTo(64, 30);
+    ctx.lineTo(78, 40);
+    ctx.lineTo(74, 58);
+    ctx.lineTo(64, 65);
+    ctx.lineTo(54, 58);
+    ctx.lineTo(50, 40);
     ctx.closePath();
     ctx.fill();
   }
@@ -131,37 +128,33 @@ function createPinTexture(colorHex, glyphType) {
   return tex;
 }
 
-function createStarBeaconTexture() {
+function createPriorityBeaconTexture() {
   const size = 128;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d');
 
-  // Outer warm glow
-  const g = ctx.createRadialGradient(64, 64, 12, 64, 64, 60);
-  g.addColorStop(0, 'rgba(242, 166, 59, 0.95)');
-  g.addColorStop(0.55, 'rgba(242, 166, 59, 0.35)');
-  g.addColorStop(1, 'rgba(242, 166, 59, 0)');
+  // Soft surgical crimson/blue halo
+  const g = ctx.createRadialGradient(64, 64, 14, 64, 64, 60);
+  g.addColorStop(0, 'rgba(220, 38, 38, 0.42)');
+  g.addColorStop(0.6, 'rgba(220, 38, 38, 0.14)');
+  g.addColorStop(1, 'rgba(220, 38, 38, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
 
-  // Star shape
+  // Crisp white circular medical beacon with red cross + cobalt ring
   ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 === 0 ? 34 : 15;
-    const a = (i * Math.PI) / 5 - Math.PI / 2;
-    const x = 64 + Math.cos(a) * r;
-    const y = 64 + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fillStyle = '#f2a63b';
+  ctx.arc(64, 64, 32, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#dc2626';
   ctx.stroke();
+
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(58, 46, 12, 36);
+  ctx.fillRect(46, 58, 36, 12);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -169,7 +162,8 @@ function createStarBeaconTexture() {
 }
 
 /**
- * Interactive 3D architectural diorama of Kota Pekanbaru (15 kecamatan + Sungai Siak + Z1-Z5 + J1-J5 + 30 Faskes).
+ * Porcelain-White & Frost-Blue Ceramic 3D Architectural Diorama of Kota Pekanbaru
+ * (15 kecamatan + crystal-blue Sungai Siak + Z1-Z5 clinical blocks + J1-J5 routes + 30 medical pins).
  */
 export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   const { zones = [], facilities = [], routes = [], analysis = [] } = data;
@@ -185,19 +179,17 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.04;
 
   const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 200);
 
-  // Camera framing shifts the city cleanly to the right ~56% on desktop so left hero editorial column breathes
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
-
-  // Lighting: warm directional sun + cool emerald hemisphere fill
-  const hemiLight = new THREE.HemisphereLight('#fffdf5', '#0e4c3f', 0.95);
+  // Bright Clinical Studio Lighting (soft cool-white overhead + crisp cobalt-tinted ambient shadow)
+  const hemiLight = new THREE.HemisphereLight('#ffffff', '#b8cde0', 1.15);
   scene.add(hemiLight);
 
-  const dirLight = new THREE.DirectionalLight('#fff8eb', 1.38);
-  dirLight.position.set(14, 24, 16);
+  const dirLight = new THREE.DirectionalLight('#ffffff', 1.25);
+  dirLight.position.set(14, 26, 16);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
   dirLight.shadow.camera.near = 2;
@@ -210,26 +202,36 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   dirLight.shadow.bias = -0.0008;
   scene.add(dirLight);
 
-  const rimLight = new THREE.DirectionalLight('#6ee7b7', 0.45);
-  rimLight.position.set(-16, 10, -14);
+  const rimLight = new THREE.DirectionalLight('#bae6fd', 0.55);
+  rimLight.position.set(-16, 12, -14);
   scene.add(rimLight);
 
   const worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
+  // Subtle shadow-catcher plane beneath porcelain slab for realistic floating architectural lift
+  const shadowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(46, 46),
+    new THREE.ShadowMaterial({ color: '#1e3a5f', opacity: 0.14 })
+  );
+  shadowPlane.rotation.x = -Math.PI / 2;
+  shadowPlane.position.y = -0.02;
+  shadowPlane.receiveShadow = true;
+  worldGroup.add(shadowPlane);
+
   // =========================================================================
-  // 1. BASE LAYER: 15 REAL KECAMATAN OF KOTA PEKANBARU (Warm Parchment Slabs)
+  // 1. BASE LAYER: 15 KECAMATAN IN PORCELAIN WHITE / FROST-BLUE CERAMIC
   // =========================================================================
-  const baseSlabHeight = 0.24;
+  const baseSlabHeight = 0.28;
   const baseMat = new THREE.MeshStandardMaterial({
-    color: '#d8ceb9',
-    roughness: 0.86,
+    color: '#edf3f9',
+    roughness: 0.58,
     metalness: 0.04,
   });
   const borderMat = new THREE.LineBasicMaterial({
-    color: '#1b473c',
+    color: '#8aa4c0',
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.72,
   });
 
   const baseGroup = new THREE.Group();
@@ -239,9 +241,9 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     const geom = new THREE.ExtrudeGeometry(shape, {
       depth: baseSlabHeight,
       bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.018,
-      bevelSegments: 1,
+      bevelThickness: 0.028,
+      bevelSize: 0.02,
+      bevelSegments: 2,
     });
     geom.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geom, baseMat);
@@ -249,10 +251,9 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     mesh.castShadow = true;
     baseGroup.add(mesh);
 
-    // Subtle crisp top boundary line
     const pts = dist.ring.map(([lon, lat]) => {
       const [x, z] = lonLatToWorld(lon, lat);
-      return new THREE.Vector3(x, baseSlabHeight + 0.032, z);
+      return new THREE.Vector3(x, baseSlabHeight + 0.036, z);
     });
     const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
     baseGroup.add(new THREE.Line(lineGeo, borderMat));
@@ -260,24 +261,24 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   worldGroup.add(baseGroup);
 
   // =========================================================================
-  // 2. SUNGAI SIAK CHANNEL (Shimmering Deep-Teal Ribbon across Pekanbaru)
+  // 2. SUNGAI SIAK CHANNEL (Translucent Crystal Sky-Blue Water Ribbon)
   // =========================================================================
   const riverGroup = new THREE.Group();
   const riverMat = new THREE.MeshStandardMaterial({
-    color: '#0f6a63',
-    emissive: '#0a4a45',
-    emissiveIntensity: 0.35,
-    roughness: 0.28,
-    metalness: 0.22,
+    color: '#38bdf8',
+    emissive: '#0284c7',
+    emissiveIntensity: 0.22,
+    roughness: 0.22,
+    metalness: 0.16,
   });
   pekanbaruBase.riverSegments.forEach((seg) => {
     if (seg.length < 2) return;
     const curvePts = seg.map(([lon, lat]) => {
       const [x, z] = lonLatToWorld(lon, lat);
-      return new THREE.Vector3(x, baseSlabHeight + 0.04, z);
+      return new THREE.Vector3(x, baseSlabHeight + 0.045, z);
     });
     const curve = new THREE.CatmullRomCurve3(curvePts);
-    const tubeGeo = new THREE.TubeGeometry(curve, Math.max(12, seg.length * 3), 0.068, 6, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, Math.max(12, seg.length * 3), 0.072, 6, false);
     const tube = new THREE.Mesh(tubeGeo, riverMat);
     tube.scale.set(1, 0.35, 1);
     riverGroup.add(tube);
@@ -285,7 +286,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   worldGroup.add(riverGroup);
 
   // =========================================================================
-  // 3. SURVEYED CORRIDOR ZONES (Z1-Z5) — Animated Extruded 3D Blocks
+  // 3. SURVEYED CORRIDOR ZONES (Z1-Z5) — Animated Clinical Extruded Blocks
   // =========================================================================
   const zoneEntries = [];
   const clickableMeshes = [];
@@ -296,30 +297,28 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     if (!ring || ring.length < 4) return;
 
     const shape = ringToShape(ring);
-    // Unit-height geometry (depth = 1), animated cleanly via mesh.scale.y!
     const geom = new THREE.ExtrudeGeometry(shape, {
       depth: 1.0,
       bevelEnabled: true,
-      bevelThickness: 0.03,
+      bevelThickness: 0.032,
       bevelSize: 0.025,
       bevelSegments: 2,
     });
     geom.rotateX(-Math.PI / 2);
 
     const mat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#1d725e'),
-      roughness: 0.48,
-      metalness: 0.08,
+      color: new THREE.Color('#0284c7'),
+      roughness: 0.36,
+      metalness: 0.06,
       emissive: new THREE.Color('#000000'),
       emissiveIntensity: 0.0,
     });
     const mesh = new THREE.Mesh(geom, mat);
-    mesh.position.y = baseSlabHeight + 0.03;
+    mesh.position.y = baseSlabHeight + 0.032;
     mesh.scale.y = 0.08;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 
-    // Compute world centroid for camera focus & card anchor
     let sx = 0;
     let sz = 0;
     const n = ring.length - 1;
@@ -330,7 +329,6 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     }
     const centroid = new THREE.Vector3(sx / n, baseSlabHeight + 0.5, sz / n);
 
-    // Crisp glowing top perimeter outline
     const outlinePts = ring.map(([lon, lat]) => {
       const [x, z] = lonLatToWorld(lon, lat);
       return new THREE.Vector3(x, 0, z);
@@ -339,7 +337,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     const outlineMat = new THREE.LineBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.85,
     });
     const outline = new THREE.Line(outlineGeo, outlineMat);
     outline.position.y = baseSlabHeight + 0.06;
@@ -355,7 +353,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
       centroid,
       targetHeight: 0.6,
       currentHeight: 0.08,
-      targetColor: new THREE.Color('#1d725e'),
+      targetColor: new THREE.Color('#0284c7'),
     };
     mesh.userData = { kind: 'zone', entry };
     clickableMeshes.push(mesh);
@@ -364,14 +362,13 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   });
 
   // =========================================================================
-  // 4. ROAD CORRIDORS (J1-J5) — Glowing 3D Raised Ribbons
+  // 4. ROAD CORRIDORS (J1-J5) — Surgical Cobalt & Teal 3D Ribbons
   // =========================================================================
   const routesGroup = new THREE.Group();
   routes.forEach((feat) => {
     const coords = feat.geometry?.coordinates;
     if (!coords || coords.length < 2) return;
     const isIntra = feat.properties?.routeType === 'intra_zone';
-    // Subsample dense points slightly for buttery smooth CatmullRom curves
     const step = Math.max(1, Math.floor(coords.length / 40));
     const pts = [];
     for (let i = 0; i < coords.length; i += step) {
@@ -383,12 +380,12 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     pts.push(new THREE.Vector3(lx, baseSlabHeight + 0.28, lz));
 
     const curve = new THREE.CatmullRomCurve3(pts);
-    const tubeGeo = new THREE.TubeGeometry(curve, 64, isIntra ? 0.036 : 0.048, 6, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 64, isIntra ? 0.038 : 0.052, 6, false);
     const tubeMat = new THREE.MeshStandardMaterial({
-      color: isIntra ? '#fbbf24' : '#38bdf8',
-      emissive: isIntra ? '#d97706' : '#0284c7',
-      emissiveIntensity: 0.55,
-      roughness: 0.25,
+      color: isIntra ? '#d97706' : '#0b5ed7',
+      emissive: isIntra ? '#b45309' : '#0369a1',
+      emissiveIntensity: 0.35,
+      roughness: 0.28,
     });
     routesGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
   });
@@ -396,23 +393,22 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   worldGroup.add(routesGroup);
 
   // =========================================================================
-  // 5. ANALYSIS OVERLAY IN 3D (3 km Hospital Coverage Rings + Priority Beacon)
+  // 5. CLINICAL ANALYSIS OVERLAY (3 km Teal Coverage Rings + Medical Beacon)
   // =========================================================================
   const analysisGroup = new THREE.Group();
   const rippleRings = [];
 
-  // Subtle 3 km coverage rings around each hospital in Access lens
   const ringMat = new THREE.MeshBasicMaterial({
-    color: '#34d399',
+    color: '#0d9488',
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.13,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   const ringBorderMat = new THREE.MeshBasicMaterial({
-    color: '#6ee7b7',
+    color: '#0d9488',
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.45,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -422,7 +418,6 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     .forEach((f) => {
       const [lon, lat] = f.geometry.coordinates;
       const [x, z] = lonLatToWorld(lon, lat);
-      // 3 km ≈ 0.027 deg → world radius ≈ 0.027 * 74 ≈ 2.0 units
       const rWorld = 1.98;
       const disc = new THREE.Mesh(new THREE.CircleGeometry(rWorld, 36), ringMat);
       disc.rotation.x = -Math.PI / 2;
@@ -435,30 +430,30 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
       analysisGroup.add(rim);
     });
 
-  // Priority Recommendation Star Beacon on Z1 Rumbai (from analysis Layer 4 or fallback centroid)
+  // Priority New Hospital Medical Cross Beacon on Z1 Rumbai
   const prioFeat = analysis.find((a) => a.properties?.analysisType === 'weighted_priority');
   const prioCoord = prioFeat?.geometry?.coordinates || [101.429329, 0.569134];
   const [px, pz] = lonLatToWorld(prioCoord[0], prioCoord[1]);
 
-  const starSprite = new THREE.Sprite(
+  const beaconSprite = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: createStarBeaconTexture(),
+      map: createPriorityBeaconTexture(),
       transparent: true,
       depthTest: false,
     })
   );
-  starSprite.scale.set(1.15, 1.15, 1);
-  starSprite.position.set(px, baseSlabHeight + 1.45, pz);
-  starSprite.renderOrder = 20;
-  analysisGroup.add(starSprite);
+  beaconSprite.scale.set(1.15, 1.15, 1);
+  beaconSprite.position.set(px, baseSlabHeight + 1.45, pz);
+  beaconSprite.renderOrder = 20;
+  analysisGroup.add(beaconSprite);
 
-  // Pulsing crimson service-gap radar rings around Z1 Rumbai
+  // Pulsing ECG/Alert crimson rings around Z1 Rumbai
   for (let i = 0; i < 2; i++) {
     const rGeo = new THREE.RingGeometry(0.28, 0.36, 40);
     const rMat = new THREE.MeshBasicMaterial({
-      color: i === 0 ? '#f87171' : '#f2a63b',
+      color: i === 0 ? '#dc2626' : '#0b5ed7',
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.65,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -474,7 +469,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   worldGroup.add(analysisGroup);
 
   // =========================================================================
-  // 6. FLOATING 3D MEDICAL TEARDROP PINS (30 Facilities)
+  // 6. FLOATING 3D MEDICAL BADGE PINS (30 Facilities)
   // =========================================================================
   const pinTextures = {};
   Object.entries(CATEGORY_COLORS).forEach(([cat, hex]) => {
@@ -483,8 +478,6 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
 
   const pinEntries = [];
   const clickableSprites = [];
-
-  // Map zone code -> zone entry for elevation lookup
   const zoneByCode = new Map(zoneEntries.map((z) => [z.code, z]));
 
   facilities.forEach((feat, idx) => {
@@ -501,7 +494,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
       depthTest: false,
     });
     const sprite = new THREE.Sprite(mat);
-    const baseScale = subType === 'Rumah Sakit' ? 0.88 : 0.72;
+    const baseScale = subType === 'Rumah Sakit' ? 0.9 : 0.74;
     sprite.scale.set(baseScale, baseScale, 1);
     sprite.position.set(x, baseSlabHeight + 0.8, z);
     sprite.renderOrder = subType === 'Rumah Sakit' ? 12 : 8;
@@ -528,18 +521,17 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   });
 
   // =========================================================================
-  // 7. STATE & VISUAL TRANSITIONS (Lens, Category Filter, Flat/Relief)
+  // 7. STATE & VISUAL TRANSITIONS
   // =========================================================================
-  let activeLens = 'facilities'; // 'facilities' | 'access'
+  let activeLens = 'facilities';
   let activeCategory = 'ALL';
   let isFlat = false;
   let showRoutes = false;
   let vfxEnabled = true;
   let hoveredZone = null;
-  let selectedTarget = null; // { kind, entry, worldPos }
+  let selectedTarget = null;
 
   function recomputeTargets() {
-    // Count matching facilities per zone
     const counts = new Map();
     zoneEntries.forEach((z) => counts.set(z.code, 0));
 
@@ -560,26 +552,24 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
       if (activeLens === 'access') {
         const score = Number(z.props.score || z.props.totalScore || 10);
         const cls = z.props.accessClass || 'Mudah';
-        const colHex = ACCESS_COLORS[cls] || '#15803d';
-        z.targetColor = new THREE.Color(colHex);
-        // Make Z1 gap clearly visible (tall crimson warning block or lower height? Height proportional to score makes Z1 lowest valley, plus crimson color!)
+        z.targetColor = new THREE.Color(ACCESS_COLORS[cls] || '#0284c7');
         z.targetHeight = isFlat ? 0.07 : 0.24 + ((score - 4) / 12) * 1.25;
       } else {
         const cnt = counts.get(z.code) || 0;
         if (activeCategory === 'ALL') {
-          // Emerald choropleth gradient matching facility density
+          // Surgical Cobalt-Teal clinical choropleth ramp
           const t = cnt / maxCount;
-          const cLow = new THREE.Color('#6fb29d');
-          const cHigh = new THREE.Color('#136b55');
+          const cLow = new THREE.Color('#7dd3fc');
+          const cHigh = new THREE.Color('#0b5ed7');
           z.targetColor = cLow.lerp(cHigh, t);
-          z.targetHeight = isFlat ? 0.07 : 0.25 + t * 1.15;
+          z.targetHeight = isFlat ? 0.07 : 0.26 + t * 1.15;
         } else if (cnt > 0) {
-          z.targetColor = new THREE.Color(CATEGORY_COLORS[activeCategory] || '#1d725e');
+          z.targetColor = new THREE.Color(CATEGORY_COLORS[activeCategory] || '#0b5ed7');
           const t = cnt / maxCount;
           z.targetHeight = isFlat ? 0.07 : 0.34 + t * 1.15;
         } else {
-          // Muted warm slate-stone when category has 0 facilities in this zone
-          z.targetColor = new THREE.Color('#b6b2a4');
+          // Soft clinical slate-frost when 0 matching facilities in zone
+          z.targetColor = new THREE.Color('#cbd8e6');
           z.targetHeight = 0.06;
         }
       }
@@ -597,11 +587,11 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   function getDefaultView() {
     const mobile = window.innerWidth < 920;
     return {
-      // Shift target left so the full Pekanbaru silhouette frames cleanly with right-dock breathing room
-      target: new THREE.Vector3(mobile ? -0.4 : -5.2, 0.2, mobile ? 1.4 : -0.4),
-      azimuth: -0.22,
-      polar: 0.72, // ~41 deg tilted architectural view
-      distance: mobile ? 30.0 : 25.8,
+      // Balanced framing for Top-Left editorial + Bottom Floating Dock layout
+      target: new THREE.Vector3(mobile ? -0.3 : -4.4, 0.2, mobile ? 1.0 : 0.55),
+      azimuth: -0.24,
+      polar: 0.71,
+      distance: mobile ? 30.5 : 26.2,
     };
   }
 
@@ -736,8 +726,6 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   }
 
   function onWheel(e) {
-    // Allow normal page scroll unless user holds Ctrl OR cursor is over the right maket side and explicitly zooming
-    // Better UX: zoom smoothly only when Ctrl/Meta is held OR keep zoom via +/- buttons so scrolling down to editorial cards never gets trapped!
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
     camState.goalDistance = THREE.MathUtils.clamp(
@@ -753,7 +741,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
 
   function focusSelection(hit) {
     const mobile = window.innerWidth < 920;
-    const offsetX = mobile ? 0 : -2.6;
+    const offsetX = mobile ? 0 : -2.2;
     if (hit.kind === 'zone') {
       const pos = hit.entry.centroid.clone();
       selectedTarget = {
@@ -761,8 +749,8 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
         entry: hit.entry,
         anchor: new THREE.Vector3(pos.x, baseSlabHeight + hit.entry.targetHeight + 0.45, pos.z),
       };
-      camState.goalTarget.set(pos.x + offsetX, 0.35, pos.z);
-      camState.goalDistance = 14.5;
+      camState.goalTarget.set(pos.x + offsetX, 0.35, pos.z + 0.35);
+      camState.goalDistance = 15.2;
       camState.goalPolar = 0.68;
       onSelect?.({ kind: 'zone', data: hit.entry.props });
     } else if (hit.kind === 'facility') {
@@ -773,8 +761,8 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
         entry: hit.entry,
         anchor: new THREE.Vector3(hit.entry.x, topY, hit.entry.z),
       };
-      camState.goalTarget.set(hit.entry.x + offsetX, 0.35, hit.entry.z);
-      camState.goalDistance = 13.0;
+      camState.goalTarget.set(hit.entry.x + offsetX, 0.35, hit.entry.z + 0.35);
+      camState.goalDistance = 13.5;
       camState.goalPolar = 0.64;
       onSelect?.({ kind: 'facility', data: hit.entry.props });
     }
@@ -788,7 +776,7 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
   window.addEventListener('resize', resize);
 
   // =========================================================================
-  // 9. ANIMATION LOOP (Smooth Extrusions, Pin Floating, Pulsing Gap Ripples)
+  // 9. ANIMATION LOOP
   // =========================================================================
   let rafId = 0;
   let disposed = false;
@@ -800,7 +788,6 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
     rafId = requestAnimationFrame(animate);
     const t = (performance.now() - startMs) * 0.001;
 
-    // Smooth zone extrusion & color morph
     zoneEntries.forEach((z) => {
       const isHov = hoveredZone === z;
       const isSel = selectedTarget?.kind === 'zone' && selectedTarget.entry === z;
@@ -811,46 +798,42 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
       z.outline.position.y = baseSlabHeight + 0.04 + z.currentHeight;
       z.mat.color.lerp(z.targetColor, 0.1);
 
-      const targetEmissive = isSel ? 0.22 : (isHov ? 0.12 : (activeLens === 'access' && z.code === 'Z1' && vfxEnabled ? 0.1 + 0.08 * Math.sin(t * 3.2) : 0));
+      const targetEmissive = isSel ? 0.18 : (isHov ? 0.1 : (activeLens === 'access' && z.code === 'Z1' && vfxEnabled ? 0.08 + 0.07 * Math.sin(t * 3.2) : 0));
       z.mat.emissive.copy(z.mat.color);
       z.mat.emissiveIntensity += (targetEmissive - z.mat.emissiveIntensity) * 0.12;
     });
 
-    // Floating pins follow zone extrusion height + subtle gentle float
     pinEntries.forEach((p) => {
       if (!p.visible) return;
       const zEntry = zoneByCode.get(p.zoneCode);
       const zoneTop = baseSlabHeight + 0.04 + (zEntry ? zEntry.currentHeight : 0.1);
       const bob = vfxEnabled ? Math.sin(t * 2.1 + p.bobPhase) * 0.065 : 0;
-      p.sprite.position.y = zoneTop + 0.48 + bob;
+      p.sprite.position.y = zoneTop + 0.5 + bob;
     });
 
-    // Access lens pulsing star beacon & crimson service-gap radar ripples
     if (analysisGroup.visible) {
       const z1 = zoneByCode.get('Z1');
       const z1Top = baseSlabHeight + (z1 ? z1.currentHeight : 0.35);
-      starSprite.position.y = z1Top + 1.05 + (vfxEnabled ? Math.sin(t * 2.8) * 0.12 : 0);
-      const sc = 1.12 + (vfxEnabled ? Math.sin(t * 3.4) * 0.12 : 0);
-      starSprite.scale.set(sc, sc, 1);
+      beaconSprite.position.y = z1Top + 1.05 + (vfxEnabled ? Math.sin(t * 2.8) * 0.11 : 0);
+      const sc = 1.12 + (vfxEnabled ? Math.sin(t * 3.2) * 0.1 : 0);
+      beaconSprite.scale.set(sc, sc, 1);
 
       rippleRings.forEach((rm) => {
         const cyc = vfxEnabled ? ((t * 0.45 + rm.userData.phase) % 1) : 0.45;
         const s = 0.8 + cyc * 4.4;
         rm.scale.set(s, s, 1);
         rm.position.y = z1Top + 0.08;
-        rm.material.opacity = (1 - cyc) * 0.72;
+        rm.material.opacity = (1 - cyc) * 0.65;
       });
     }
 
-    // Subtle idle breathing drift on azimuth when user is not interacting
     if (vfxEnabled && !pointerDown && !selectedTarget) {
-      camState.goalAzimuth += Math.sin(t * 0.25) * 0.00018;
+      camState.goalAzimuth += Math.sin(t * 0.25) * 0.00016;
     }
 
     updateCamera(false);
     renderer.render(scene, camera);
 
-    // Project selected anchor to 2D viewport coordinates for floating card
     if (selectedTarget && callbacks.onAnchorUpdate) {
       projVec.copy(selectedTarget.anchor).project(camera);
       const rect = canvas.getBoundingClientRect();
@@ -862,9 +845,6 @@ export function createPekanbaruMaket3D(canvas, data, callbacks = {}) {
 
   animate();
 
-  // =========================================================================
-  // 10. PUBLIC API FOR HERO CONTROLS
-  // =========================================================================
   return {
     setLens(lens) {
       activeLens = lens;
