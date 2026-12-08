@@ -64,7 +64,9 @@ const geojsonFormat = new GeoJSON({
 });
 
 export async function renderMapPage(container, { navigate, health }) {
-  const focusZone = new URLSearchParams(window.location.search).get('focus');
+  const params = new URLSearchParams(window.location.search);
+  const focusZone = params.get('focus');
+  const initialSubType = params.get('subType');
 
   const dbTooltip = health?.ok
     ? `MongoDB Atlas (${health.database}): ${health.collections.facilities} Point, ${health.collections.routes} Polyline, ${health.collections.zones} Polygon, ${health.collections.analysis_results} Hasil Analisis`
@@ -1223,6 +1225,13 @@ export async function renderMapPage(container, { navigate, health }) {
   });
 
   container.querySelector('#btn-zoom-fit').addEventListener('click', () => fitMapToZones());
+
+  // Apply optional initial subType deep-link from Landing Page
+  if (initialSubType && ALL_SUBTYPES.includes(initialSubType)) {
+    container.querySelectorAll('.filter-subtype').forEach((cb) => {
+      cb.checked = cb.value === initialSubType;
+    });
+  }
 
   // Load All 4 Layers from MongoDB Atlas
   await Promise.all([
